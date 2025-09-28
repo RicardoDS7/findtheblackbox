@@ -1,0 +1,44 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() { return request.auth != null; }
+    function isAdmin() { return isSignedIn() && request.auth.token.admin == true; }
+
+    // Games
+    match /games/{gameId} {
+      // Public: read only live games
+      allow read: if resource.data.status == 'live';
+      allow write: if isAdmin();
+
+      // Boxes (public subset only)
+      match /boxes/{boxId} {
+        allow read: if get(/databases/$(database)/documents/games/$(gameId)).data.status == 'live'
+                     && resource.data.isPublished == true;
+        allow write: if isAdmin();
+
+        // Attempts (write-only via Functions, so deny)
+        match /attempts/{attemptId} {
+          allow read: if false;
+          allow write: if false;
+        }
+      }
+
+      // Puzzles (admin only)
+      match /puzzles/{puzzleId} {
+        allow read, write: if isAdmin();
+      }
+    }
+
+    // Users
+    match /users/{uid} {
+      allow read: if isSignedIn() && request.auth.uid == uid || isAdmin();
+      allow write: if isSignedIn() && request.auth.uid == uid || isAdmin();
+    }
+
+    // Winner metadata
+    match /_games_meta/{gameId} {
+      allow read, write: if isAdmin();
+    }
+  }
+}
